@@ -1,0 +1,31 @@
+name: Attach verified Folivexa 0.4.3 installer
+on:
+  push:
+    branches: [installer-0.4.3]
+    paths: ['.github/workflows/attach-installer.yml']
+permissions:
+  contents: write
+jobs:
+  attach:
+    if: github.repository == 'mani-django09/FolivexaPDF'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Reassemble and verify SHA-256
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --single-branch --branch installer-0.4.3 https://github.com/mani-django09/FolivexaPDF.git parts
+          test "$(git -C parts rev-parse HEAD)" = "$GITHUB_SHA"
+          cat parts/part-???.bin > FolivexaPDF-Setup-0.4.3-Windows-r2.exe
+          echo '714f6b819e30a0ebf6eac73915fb5180577a60c7cd3b534f8a500a63521ae78d  FolivexaPDF-Setup-0.4.3-Windows-r2.exe' | sha256sum -c -
+      - name: Attach only to the existing unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=mani-django09/FolivexaPDF
+          file=FolivexaPDF-Setup-0.4.3-Windows-r2.exe
+          gh api "repos/$repo/releases" > releases.json
+          id=$(jq -er '[.[] | select(.draft and .tag_name=="v0.4.3" and ([.assets[].name]|sort)==["FolivexaPDF-libiconv-source.zip","SHA256SUMS.txt"])] | if length==1 then .[0].id else error("Check draft and attachments") end' releases.json)
+          gh api -X POST "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$file" -H 'Content-Type: application/octet-stream' --input "$file" > asset.json
+          jq -e '.state=="uploaded" and .size==375460445 and .digest=="sha256:714f6b819e30a0ebf6eac73915fb5180577a60c7cd3b534f8a500a63521ae78d"' asset.json
